@@ -14,7 +14,8 @@ import { Actor, log } from 'apify';
 import type { Request, Response } from 'express';
 import express from 'express';
 
-import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies } from './bridge-proxy.js';
+import { accessCookie, accessRedirectPage, isSameSecret, presentedSecret, splitAccessParam } from './access.js';
+import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies, isBridgedPath } from './bridge-proxy.js';
 import { initializeBridges } from './bridges.js';
 import { parseEnvVars } from './env-vars.js';
 import { executeInitScript, setPassPlatformEnvVars, setupExecutionEnvironment, setUserEnvVars } from './environment.js';
@@ -62,6 +63,7 @@ const serverUrl = process.env.ACTOR_WEB_SERVER_URL || `http://localhost:${port}`
 // Retrieve Actor input
 const input = await Actor.getInput<ActorInput>();
 configureIdleTimeout(input?.idleTimeoutSecs);
+const sandboxSecret = input?.sandboxSecret?.trim() || undefined;
 
 // Parse and register user-supplied environment variables. Apify decrypts the
 // secret input at runtime; we never log values, only key names.
@@ -84,6 +86,7 @@ log.info('Actor input retrieved', {
     envVarKeys: Object.keys(userEnvVars),
     passPlatformEnvVars: input?.passPlatformEnvVars ?? false,
     mcpConnectorCount: input?.mcpConnectors?.length ?? 0,
+    hasSandboxSecret: !!sandboxSecret,
 });
 
 // Write /sandbox/mcp.json with the configured MCP Connector proxies so
@@ -194,6 +197,35 @@ const app = express();
 // HTTP server wrapper is needed to handle WebSocket upgrades (shell, bridges)
 const server = createServer(app);
 
+// The sandbox URL must not leak to other sites in the Referer header. A bridged
+// app can still set its own policy.
+app.use((_req, res, next) => {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+});
+
+// With a sandbox secret configured, only its holder gets past this point.
+// Bridged paths stay open: a bridge exists to share a server running in the
+// sandbox, and the request it forwards carries no secret.
+app.use((req, res, next) => {
+    if (!sandboxSecret || isBridgedPath(req.path)) {
+        next();
+        return;
+    }
+    if (isSameSecret(presentedSecret(req.headers), sandboxSecret)) {
+        next();
+        return;
+    }
+    const { secret, url } = splitAccessParam(req.originalUrl);
+    if (req.method === 'GET' && isSameSecret(secret, sandboxSecret)) {
+        res.setHeader('Set-Cookie', accessCookie(sandboxSecret));
+        res.setHeader('Cache-Control', 'no-store');
+        res.type('html').send(accessRedirectPage(url));
+        return;
+    }
+    res.status(401).json({ error: 'Sandbox secret required' });
+});
+
 // Any non-health request — including doc fetches like /llms.txt — counts as
 // activity and pushes back the idle-shutdown timer. Excluded: /health, the
 // readiness probe, and requests tagged X-Sandbox-Passive (the landing page's
@@ -290,6 +322,14 @@ app.use(bridgeRequestHandler);
 // Express and would take down the whole process, so guard it.
 server.on('upgrade', (req, socket, head) => {
     try {
+        const isAllowed =
+            !sandboxSecret ||
+            isBridgedPath((req.url || '/').split('?')[0]) ||
+            isSameSecret(presentedSecret(req.headers), sandboxSecret);
+        if (!isAllowed) {
+            socket.destroy();
+            return;
+        }
         if (handleShellUpgrade(req, socket, head)) return;
         if (handleBridgeUpgrade(req, socket, head)) return;
     } catch (err) {
