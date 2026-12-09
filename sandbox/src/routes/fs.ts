@@ -19,6 +19,7 @@ import type { Request, Response } from 'express';
 import { Router } from 'express';
 import mime from 'mime-types';
 
+import { fileResponseHeaders } from '../file-response-headers.js';
 import { BodyTooLargeError } from '../file-stream.js';
 import {
     createDirectory,
@@ -202,13 +203,11 @@ const handleGet = async (req: Request, res: Response): Promise<void> => {
             // including a client disconnect or a header error below.
             res.on('close', () => stream.destroy());
 
-            res.setHeader('Content-Type', fileResult.mimeType || 'application/octet-stream');
+            const mimeType = fileResult.mimeType || 'application/octet-stream';
+            const fileName = filePath.split('/').filter(Boolean).pop() || 'file';
+            res.setHeader('Content-Type', mimeType);
             res.setHeader('Content-Length', String(fileResult.size));
-
-            if (download) {
-                const fileName = filePath.split('/').filter(Boolean).pop() || 'file';
-                res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-            }
+            res.set(fileResponseHeaders(mimeType, download, fileName));
 
             log.info('REST GET /fs streaming file', {
                 path: fileResult.path,
