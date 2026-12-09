@@ -159,6 +159,9 @@ const findProxyEntry = (requestPath: string): { bridge: Bridge; entry: BridgePro
     return entry ? { bridge, entry } : null;
 };
 
+/** Whether a request path is served by a bridge. */
+export const isBridgedPath = (requestPath: string): boolean => findProxyEntry(requestPath) !== null;
+
 /**
  * Express middleware forwarding requests on bridged paths to their local
  * target server. Falls through to the next handler when no bridge matches.

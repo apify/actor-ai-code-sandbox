@@ -59,6 +59,13 @@ export interface ActorInput {
     passPlatformEnvVars?: boolean;
 
     /**
+     * When set, every request except those on bridged paths must carry this
+     * secret: `Authorization: Bearer <secret>`, or the cookie a browser gets by
+     * opening a page with `?sandboxSecret=<secret>`.
+     */
+    sandboxSecret?: string;
+
+    /**
      * Graceful shutdown timeout in seconds if no activity is detected.
      * Activity includes HTTP requests and shell interaction.
      * @default 900 (15 minutes)

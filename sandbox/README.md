@@ -46,7 +46,7 @@ https://UNIQUE-ID.runs.apify.net/llms.txt
 
 ## 📡 Connect with MCP — `/mcp`
 
-Streamable-HTTP MCP endpoint, no authentication required:
+Streamable-HTTP MCP endpoint. It needs no authentication unless the `sandboxSecret` input is set; then send `Authorization: Bearer <secret>`:
 
 ```
 https://UNIQUE-ID.runs.apify.net/mcp
