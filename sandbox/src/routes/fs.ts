@@ -204,10 +204,10 @@ const handleGet = async (req: Request, res: Response): Promise<void> => {
             res.on('close', () => stream.destroy());
 
             const mimeType = fileResult.mimeType || 'application/octet-stream';
-            const fileName = filePath.split('/').filter(Boolean).pop() || 'file';
+            const downloadName = download ? filePath.split('/').filter(Boolean).pop() || 'file' : undefined;
             res.setHeader('Content-Type', mimeType);
             res.setHeader('Content-Length', String(fileResult.size));
-            res.set(fileResponseHeaders(mimeType, download, fileName));
+            res.set(fileResponseHeaders(mimeType, downloadName));
 
             log.info('REST GET /fs streaming file', {
                 path: fileResult.path,

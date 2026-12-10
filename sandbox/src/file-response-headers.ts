@@ -10,9 +10,9 @@
  */
 
 /** Same policy raw.githubusercontent.com uses for user content: no scripts, no subresources, opaque origin. */
-export const FILE_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+const FILE_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
-const ACTIVE_TEXT_TYPES = new Set(['text/html', 'text/xsl', 'text/mathml']);
+const ACTIVE_TEXT_TYPES = new Set(['text/html', 'text/mathml']);
 
 /**
  * True for types a browser displays without running anything: plain text,
@@ -25,13 +25,16 @@ export const isInertMimeType = (mimeType: string): boolean => {
     return /^(?:text|image|audio|video)\/[\w.+-]+$/.test(type) || type === 'application/json';
 };
 
-/** Headers for a GET /fs file response, besides Content-Type and Content-Length. */
-export const fileResponseHeaders = (mimeType: string, download: boolean, fileName: string): Record<string, string> => {
+/**
+ * Headers for a GET /fs file response, besides Content-Type and Content-Length.
+ * `downloadName` is set for an explicit download (`?download=1`).
+ */
+export const fileResponseHeaders = (mimeType: string, downloadName?: string): Record<string, string> => {
     const headers: Record<string, string> = { 'X-Content-Type-Options': 'nosniff' };
     // A browser plays audio and video in a media page that the CSP sandbox breaks; these types run no script.
     if (!/^(?:audio|video)\//i.test(mimeType)) headers['Content-Security-Policy'] = FILE_CONTENT_SECURITY_POLICY;
-    if (download) {
-        headers['Content-Disposition'] = `attachment; filename="${fileName}"`;
+    if (downloadName) {
+        headers['Content-Disposition'] = `attachment; filename="${downloadName}"`;
     } else if (!isInertMimeType(mimeType)) {
         headers['Content-Disposition'] = 'attachment';
     }

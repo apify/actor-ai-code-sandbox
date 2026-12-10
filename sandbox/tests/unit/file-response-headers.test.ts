@@ -34,25 +34,25 @@ describe('isInertMimeType', () => {
 
 describe('fileResponseHeaders', () => {
     it('sends active types as a download', () => {
-        assert.equal(fileResponseHeaders('text/html', false, 'report.html')['Content-Disposition'], 'attachment');
-        assert.equal(fileResponseHeaders('image/svg+xml', false, 'badge.svg')['Content-Disposition'], 'attachment');
+        assert.equal(fileResponseHeaders('text/html')['Content-Disposition'], 'attachment');
+        assert.equal(fileResponseHeaders('image/svg+xml')['Content-Disposition'], 'attachment');
     });
 
     it('lets inert types render, without script or sniffing', () => {
-        const headers = fileResponseHeaders('image/png', false, 'chart.png');
+        const headers = fileResponseHeaders('image/png');
         assert.equal(headers['Content-Disposition'], undefined);
         assert.equal(headers['X-Content-Type-Options'], 'nosniff');
         assert.match(headers['Content-Security-Policy'], /sandbox/);
     });
 
     it('leaves the CSP off audio and video, which a sandboxed media page cannot play', () => {
-        assert.equal(fileResponseHeaders('audio/wav', false, 'tone.wav')['Content-Security-Policy'], undefined);
-        assert.equal(fileResponseHeaders('video/webm', false, 'clip.webm')['Content-Security-Policy'], undefined);
+        assert.equal(fileResponseHeaders('audio/wav')['Content-Security-Policy'], undefined);
+        assert.equal(fileResponseHeaders('video/webm')['Content-Security-Policy'], undefined);
     });
 
     it('keeps the file name on an explicit download', () => {
         assert.equal(
-            fileResponseHeaders('text/plain', true, 'notes.txt')['Content-Disposition'],
+            fileResponseHeaders('text/plain', 'notes.txt')['Content-Disposition'],
             'attachment; filename="notes.txt"',
         );
     });
