@@ -27,10 +27,9 @@ export const isInertMimeType = (mimeType: string): boolean => {
 
 /** Headers for a GET /fs file response, besides Content-Type and Content-Length. */
 export const fileResponseHeaders = (mimeType: string, download: boolean, fileName: string): Record<string, string> => {
-    const headers: Record<string, string> = {
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': FILE_CONTENT_SECURITY_POLICY,
-    };
+    const headers: Record<string, string> = { 'X-Content-Type-Options': 'nosniff' };
+    // A browser plays audio and video in a media page that the CSP sandbox breaks; these types run no script.
+    if (!/^(?:audio|video)\//i.test(mimeType)) headers['Content-Security-Policy'] = FILE_CONTENT_SECURITY_POLICY;
     if (download) {
         headers['Content-Disposition'] = `attachment; filename="${fileName}"`;
     } else if (!isInertMimeType(mimeType)) {

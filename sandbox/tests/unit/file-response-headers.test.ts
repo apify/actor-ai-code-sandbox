@@ -45,6 +45,11 @@ describe('fileResponseHeaders', () => {
         assert.match(headers['Content-Security-Policy'], /sandbox/);
     });
 
+    it('leaves the CSP off audio and video, which a sandboxed media page cannot play', () => {
+        assert.equal(fileResponseHeaders('audio/wav', false, 'tone.wav')['Content-Security-Policy'], undefined);
+        assert.equal(fileResponseHeaders('video/webm', false, 'clip.webm')['Content-Security-Policy'], undefined);
+    });
+
     it('keeps the file name on an explicit download', () => {
         assert.equal(
             fileResponseHeaders('text/plain', true, 'notes.txt')['Content-Disposition'],
