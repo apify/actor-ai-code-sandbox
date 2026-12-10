@@ -17,6 +17,7 @@ import {
     SANDBOX_DIR,
 } from './consts.js';
 import { stripPlatformEnvVars } from './env-vars.js';
+import { sandboxUserEnv } from './sandbox-user.js';
 import { setStatusMessage } from './status.js';
 
 const execAsync = promisify(exec);
@@ -409,8 +410,10 @@ export const setPassPlatformEnvVars = (pass: boolean): void => {
  * code execution, shell): the Actor's process env, minus the Apify platform
  * variables (except APIFY_TOKEN) unless `passPlatformEnvVars` is enabled.
  */
-export const getSandboxBaseEnvironment = (): NodeJS.ProcessEnv =>
-    passPlatformEnvVars ? { ...process.env } : stripPlatformEnvVars(process.env);
+export const getSandboxBaseEnvironment = (): NodeJS.ProcessEnv => ({
+    ...(passPlatformEnvVars ? process.env : stripPlatformEnvVars(process.env)),
+    ...sandboxUserEnv(),
+});
 
 /**
  * Get environment variables for code execution

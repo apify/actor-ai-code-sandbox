@@ -15,6 +15,8 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 
+import { sandboxUserSpawnOptions } from './sandbox-user.js';
+
 /** Default timeout when the caller does not pass one: the platform's 5-minute request ceiling. */
 export const DEFAULT_EXEC_TIMEOUT_MS = 300_000;
 
@@ -130,6 +132,7 @@ export const runProcess = async (
             env: options.env,
             detached: true,
             stdio: ['ignore', 'pipe', 'pipe'],
+            ...sandboxUserSpawnOptions(),
         });
 
         const finish = (code: number | null, signal: NodeJS.Signals | null): void => {

@@ -16,6 +16,7 @@ import express from 'express';
 
 import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies } from './bridge-proxy.js';
 import { initializeBridges } from './bridges.js';
+import { SANDBOX_DIR } from './consts.js';
 import { parseEnvVars } from './env-vars.js';
 import { executeInitScript, setPassPlatformEnvVars, setupExecutionEnvironment, setUserEnvVars } from './environment.js';
 import { configureIdleTimeout, getIdleTimeoutSecs, getRemainingSecs, startIdleMonitor, touchActivity } from './idle.js';
@@ -27,6 +28,7 @@ import { createBridgesRouter } from './routes/bridges.js';
 import { handleExec } from './routes/exec.js';
 import { createFsRouter } from './routes/fs.js';
 import { handleMcp, handleMcpMethodNotAllowed } from './routes/mcp.js';
+import { giveTreeToSandboxUser, SANDBOX_USER } from './sandbox-user.js';
 import { handleShellUpgrade, registerShellRoutes, startShellBackend } from './shell-server.js';
 import { parseSkills } from './skills.js';
 import { setStatusMessage } from './status.js';
@@ -185,6 +187,11 @@ await setStatusMessage('Sandbox is live');
 // Load the bridge configuration (Actor input or persisted file) and start
 // watching it for changes.
 initializeBridges(input?.bridges);
+
+// Setup above ran as root. Sandboxed code runs as the sandbox user and must own its files.
+await giveTreeToSandboxUser(SANDBOX_DIR, SANDBOX_USER.home).catch((err) => {
+    log.error('Failed to hand the sandbox files to the sandbox user', { error: (err as Error).message });
+});
 
 // ============================================================================
 // HTTP server assembly

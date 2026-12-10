@@ -13,6 +13,7 @@ import { getExecutionEnvironment } from './environment.js';
 import { writeStreamToFile } from './file-stream.js';
 import { runProcess } from './process-runner.js';
 import { resolveSandboxPath } from './sandbox-path.js';
+import { giveToSandboxUser, mkdirForSandboxUser } from './sandbox-user.js';
 
 /** Subdirectory (inside /sandbox/js-ts and /sandbox/py) holding transient code snippets. */
 const EXEC_TEMP_DIRNAME = '.exec';
@@ -59,10 +60,11 @@ export const writeFile = async (
 
         // Ensure directory exists
         const dir = path.dirname(resolvedPath);
-        await fs.mkdir(dir, { recursive: true });
+        await mkdirForSandboxUser(dir);
 
         // Write the file
         await fs.writeFile(resolvedPath, content, 'utf8');
+        await giveToSandboxUser(resolvedPath);
 
         // Set file mode if specified
         if (mode) {
@@ -440,7 +442,7 @@ export const createDirectory = async (
         const normalizedPath = await resolveSandboxPath(dirPath);
 
         // Create directory recursively
-        await fs.mkdir(normalizedPath, { recursive: true });
+        await mkdirForSandboxUser(normalizedPath);
 
         log.debug('createDirectory succeeded', { path: normalizedPath });
         return {

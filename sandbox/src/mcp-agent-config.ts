@@ -25,14 +25,14 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { log } from 'apify';
 
 import type { McpConfig, McpServerEntry } from './mcp-connections.js';
+import { sandboxUserHome } from './sandbox-user.js';
 
-const HOME = homedir();
+const HOME = sandboxUserHome();
 
 /** Config file each agent reads its MCP servers from (all under the user's home). */
 export const CLAUDE_CONFIG_PATH = join(HOME, '.claude.json');
