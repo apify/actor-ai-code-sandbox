@@ -142,6 +142,7 @@ All inputs are optional. Set them in the Actor input form or via the API.
 | **Pass Apify platform environment variables** (`passPlatformEnvVars`) | Pass other `APIFY_*` / `ACTOR_*` variables (storage IDs, run ID, ...) to the setup script, shell, and code execution. Off by default; `APIFY_TOKEN` is always passed.          |
 | **Idle timeout** (`idleTimeoutSecs`)                                  | Seconds of inactivity before automatic shutdown (default `900`; `0` disables). Activity: HTTP requests, terminal input, bridge traffic (not WebSocket pings).                  |
 | **Bridges** (`bridges`)                                               | Bridges to create at startup (see above).                                                                                                                                      |
+| **Sandbox secret** (`sandboxSecret`)                                  | If set, every request outside bridged paths needs it: `Authorization: Bearer <secret>`, or open a page once with `?sandboxSecret=<secret>` in a browser.                       |
 
 Dependencies install at startup before any code runs. For cost efficiency, set the Actor's **Execution Timeout to 0 (infinite)** and let the idle timeout manage the lifecycle. Note that every request to the Actor has a 5-minute ceiling, so each operation must finish within that window.
 
