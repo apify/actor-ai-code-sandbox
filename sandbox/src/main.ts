@@ -14,6 +14,7 @@ import { Actor, log } from 'apify';
 import type { Request, Response } from 'express';
 import express from 'express';
 
+import { hasSandboxSecret } from './access.js';
 import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies } from './bridge-proxy.js';
 import { initializeBridges } from './bridges.js';
 import { parseEnvVars } from './env-vars.js';
@@ -62,6 +63,7 @@ const serverUrl = process.env.ACTOR_WEB_SERVER_URL || `http://localhost:${port}`
 // Retrieve Actor input
 const input = await Actor.getInput<ActorInput>();
 configureIdleTimeout(input?.idleTimeoutSecs);
+const sandboxSecret = input?.sandboxSecret?.trim() || undefined;
 
 // Parse and register user-supplied environment variables. Apify decrypts the
 // secret input at runtime; we never log values, only key names.
@@ -84,6 +86,7 @@ log.info('Actor input retrieved', {
     envVarKeys: Object.keys(userEnvVars),
     passPlatformEnvVars: input?.passPlatformEnvVars ?? false,
     mcpConnectorCount: input?.mcpConnectors?.length ?? 0,
+    hasSandboxSecret: !!sandboxSecret,
 });
 
 // Write /sandbox/mcp.json with the configured MCP Connector proxies so
@@ -194,6 +197,15 @@ const app = express();
 // HTTP server wrapper is needed to handle WebSocket upgrades (shell, bridges)
 const server = createServer(app);
 
+// With a sandbox secret configured, only its holder gets past this point.
+app.use((req, res, next) => {
+    if (sandboxSecret && !hasSandboxSecret(req.headers, sandboxSecret)) {
+        res.status(401).json({ error: 'Sandbox secret required' });
+        return;
+    }
+    next();
+});
+
 // Any non-health request — including doc fetches like /llms.txt — counts as
 // activity and pushes back the idle-shutdown timer. Excluded: /health, the
 // readiness probe, and requests tagged X-Sandbox-Passive (the landing page's
@@ -224,6 +236,7 @@ app.get('/', (_req: Request, res: Response) => {
             serverUrl,
             isLocalMode,
             idleTimeoutSecs: getIdleTimeoutSecs(),
+            isSecretRequired: !!sandboxSecret,
         }),
     );
 });
@@ -241,7 +254,7 @@ app.get('/browse/*path', handleBrowse);
 // LLMs.txt endpoint (Markdown documentation for LLMs)
 app.get('/llms.txt', (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.send(getLLMsMarkdown({ serverUrl, idleTimeoutSecs: getIdleTimeoutSecs() }));
+    res.send(getLLMsMarkdown({ serverUrl, idleTimeoutSecs: getIdleTimeoutSecs(), isSecretRequired: !!sandboxSecret }));
 });
 
 // Bridges configuration API
@@ -290,8 +303,10 @@ app.use(bridgeRequestHandler);
 // Express and would take down the whole process, so guard it.
 server.on('upgrade', (req, socket, head) => {
     try {
-        if (handleShellUpgrade(req, socket, head)) return;
-        if (handleBridgeUpgrade(req, socket, head)) return;
+        if (!sandboxSecret || hasSandboxSecret(req.headers, sandboxSecret)) {
+            if (handleShellUpgrade(req, socket, head)) return;
+            if (handleBridgeUpgrade(req, socket, head)) return;
+        }
     } catch (err) {
         log.error('WebSocket upgrade handler failed', { url: req.url, error: (err as Error).message });
     }
