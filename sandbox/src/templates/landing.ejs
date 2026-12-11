@@ -61,7 +61,7 @@
 
         <section class="card">
             <h2><span class="section-icon">📡</span> Connect with MCP <code class="section-path">/mcp</code></h2>
-            <h3 class="example-label">MCP server URL (no authentication required)</h3>
+            <h3 class="example-label">MCP server URL (<%= isSecretRequired ? 'send the sandbox secret as a bearer token' : 'no authentication required' %>)</h3>
             <div class="code-block-wrapper">
                 <button class="copy-btn" data-tooltip="Click to copy" onclick="copyCode(this)">Copy</button>
                 <pre class="code-block"><%= serverUrl %>/mcp</pre>

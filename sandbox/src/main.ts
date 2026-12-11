@@ -14,7 +14,7 @@ import { Actor, log } from 'apify';
 import type { Request, Response } from 'express';
 import express from 'express';
 
-import { accessCookie, accessRedirectPage, isSameSecret, presentedSecret, splitAccessParam } from './access.js';
+import { accessCookie, accessRedirectPage, decideAccess, splitAccessParam } from './access.js';
 import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies, isBridgedPath } from './bridge-proxy.js';
 import { initializeBridges } from './bridges.js';
 import { parseEnvVars } from './env-vars.js';
@@ -59,6 +59,7 @@ const port = parseInt(process.env.ACTOR_WEB_SERVER_PORT || '', 10) || Actor.conf
 
 // Get the server URL from environment variable or construct it
 const serverUrl = process.env.ACTOR_WEB_SERVER_URL || `http://localhost:${port}`;
+const serverOrigin = new URL(serverUrl).origin;
 
 // Retrieve Actor input
 const input = await Actor.getInput<ActorInput>();
@@ -204,26 +205,37 @@ app.use((_req, res, next) => {
     next();
 });
 
+const denyAccess = (res: Response): void => {
+    res.status(401).json({ error: 'Sandbox secret required' });
+};
+
 // With a sandbox secret configured, only its holder gets past this point.
-// Bridged paths stay open: a bridge exists to share a server running in the
-// sandbox, and the request it forwards carries no secret.
 app.use((req, res, next) => {
-    if (!sandboxSecret || isBridgedPath(req.path)) {
+    if (!sandboxSecret) {
         next();
         return;
     }
-    if (isSameSecret(presentedSecret(req.headers), sandboxSecret)) {
+    const access = decideAccess(
+        { method: req.method, url: req.originalUrl, headers: req.headers, isBridged: isBridgedPath(req.path) },
+        sandboxSecret,
+        serverOrigin,
+    );
+    if (access === 'full') {
         next();
         return;
     }
-    const { secret, url } = splitAccessParam(req.originalUrl);
-    if (req.method === 'GET' && isSameSecret(secret, sandboxSecret)) {
+    if (access === 'bridgeOnly') {
+        res.locals.isBridgeOnly = true;
+        next();
+        return;
+    }
+    if (access === 'setCookie') {
         res.setHeader('Set-Cookie', accessCookie(sandboxSecret));
         res.setHeader('Cache-Control', 'no-store');
-        res.type('html').send(accessRedirectPage(url));
+        res.type('html').send(accessRedirectPage(splitAccessParam(req.originalUrl).url));
         return;
     }
-    res.status(401).json({ error: 'Sandbox secret required' });
+    denyAccess(res);
 });
 
 // Any non-health request — including doc fetches like /llms.txt — counts as
@@ -241,6 +253,16 @@ app.use((req, _res, next) => {
     next();
 });
 
+// A request without the secret on a bridged path goes to the bridge and
+// nowhere else: a bridge path can be a prefix of a built-in route below.
+app.use((req, res, next) => {
+    if (!res.locals.isBridgeOnly) {
+        next();
+        return;
+    }
+    bridgeRequestHandler(req, res, () => denyAccess(res));
+});
+
 // RESTful filesystem API. MUST be mounted before express.json() so PUT/POST
 // bodies stay raw (the JSON parser would consume them).
 app.use('/fs', createFsRouter());
@@ -256,6 +278,7 @@ app.get('/', (_req: Request, res: Response) => {
             serverUrl,
             isLocalMode,
             idleTimeoutSecs: getIdleTimeoutSecs(),
+            isSecretRequired: !!sandboxSecret,
         }),
     );
 });
@@ -273,7 +296,7 @@ app.get('/browse/*path', handleBrowse);
 // LLMs.txt endpoint (Markdown documentation for LLMs)
 app.get('/llms.txt', (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.send(getLLMsMarkdown({ serverUrl, idleTimeoutSecs: getIdleTimeoutSecs() }));
+    res.send(getLLMsMarkdown({ serverUrl, idleTimeoutSecs: getIdleTimeoutSecs(), isSecretRequired: !!sandboxSecret }));
 });
 
 // Bridges configuration API
@@ -322,15 +345,23 @@ app.use(bridgeRequestHandler);
 // Express and would take down the whole process, so guard it.
 server.on('upgrade', (req, socket, head) => {
     try {
-        const isAllowed =
-            !sandboxSecret ||
-            isBridgedPath((req.url || '/').split('?')[0]) ||
-            isSameSecret(presentedSecret(req.headers), sandboxSecret);
-        if (!isAllowed) {
+        const access = sandboxSecret
+            ? decideAccess(
+                  {
+                      method: req.method,
+                      url: req.url || '/',
+                      headers: req.headers,
+                      isBridged: isBridgedPath((req.url || '/').split('?')[0]),
+                  },
+                  sandboxSecret,
+                  serverOrigin,
+              )
+            : 'full';
+        if (access === 'denied') {
             socket.destroy();
             return;
         }
-        if (handleShellUpgrade(req, socket, head)) return;
+        if (access !== 'bridgeOnly' && handleShellUpgrade(req, socket, head)) return;
         if (handleBridgeUpgrade(req, socket, head)) return;
     } catch (err) {
         log.error('WebSocket upgrade handler failed', { url: req.url, error: (err as Error).message });

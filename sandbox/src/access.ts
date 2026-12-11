@@ -16,10 +16,23 @@ const digest = (value: string): Buffer => createHash('sha256').update(value).dig
 export const isSameSecret = (presented: string | undefined, expected: string): boolean =>
     presented !== undefined && timingSafeEqual(digest(presented), digest(expected));
 
+/**
+ * Whether a page on another origin made the browser send this request. Other
+ * sandboxes share this one's site, so SameSite=Strict does not keep the cookie
+ * from them. `ownOrigin` covers browsers that send no Sec-Fetch-Site.
+ */
+const isFromOtherOrigin = (headers: IncomingHttpHeaders, ownOrigin: string): boolean => {
+    const fetchSite = headers['sec-fetch-site'];
+    if (fetchSite !== undefined) return fetchSite !== 'same-origin' && fetchSite !== 'none';
+    const { origin, host } = headers;
+    return origin !== undefined && origin !== ownOrigin && origin.replace(/^https?:\/\//, '') !== host;
+};
+
 /** The secret a request carries: the bearer header, else the access cookie. */
-export const presentedSecret = (headers: IncomingHttpHeaders): string | undefined => {
+export const presentedSecret = (headers: IncomingHttpHeaders, ownOrigin: string): string | undefined => {
     const bearer = /^Bearer (.+)$/i.exec(headers.authorization ?? '');
     if (bearer) return bearer[1];
+    if (isFromOtherOrigin(headers, ownOrigin)) return undefined;
 
     for (const pair of (headers.cookie ?? '').split(';')) {
         const separator = pair.indexOf('=');
@@ -63,3 +76,26 @@ const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (char) => 
  */
 export const accessRedirectPage = (url: string): string =>
     `<!doctype html><meta http-equiv="refresh" content="0;url=${escapeHtml(url)}"><title>Apify AI Code Sandbox</title>`;
+
+/**
+ * What a request may reach when a secret is configured:
+ * - `full`: every route; the caller presented the secret.
+ * - `setCookie`: a browser opened a link with the secret; answer with the cookie.
+ * - `bridgeOnly`: no secret on a bridged path. A bridge exists to share a server
+ *   running in the sandbox, so it stays open, but the request must go to the
+ *   bridge alone: a bridge path can be a prefix of a built-in route.
+ * - `denied`: everything else.
+ */
+export type AccessDecision = 'full' | 'setCookie' | 'bridgeOnly' | 'denied';
+
+export const decideAccess = (
+    request: { method?: string; url: string; headers: IncomingHttpHeaders; isBridged: boolean },
+    sandboxSecret: string,
+    ownOrigin: string,
+): AccessDecision => {
+    // Checked before the cookie, so a link with the secret never keeps it in the address bar.
+    const isSecretInUrl = isSameSecret(splitAccessParam(request.url).secret, sandboxSecret);
+    if (request.method === 'GET' && isSecretInUrl) return 'setCookie';
+    if (isSameSecret(presentedSecret(request.headers, ownOrigin), sandboxSecret)) return 'full';
+    return request.isBridged ? 'bridgeOnly' : 'denied';
+};
