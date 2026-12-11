@@ -7,7 +7,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingHttpHeaders } from 'node:http';
 
-export const ACCESS_QUERY_PARAM = 'sandboxSecret';
+const ACCESS_QUERY_PARAM = 'sandboxSecret';
 const ACCESS_COOKIE_NAME = 'sandbox_secret';
 
 const digest = (value: string): Buffer => createHash('sha256').update(value).digest();

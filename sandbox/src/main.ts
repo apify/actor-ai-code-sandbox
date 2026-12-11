@@ -8,13 +8,13 @@
  * local servers, idle.ts for the inactivity shutdown. This file is the
  * sequence and the wiring, top to bottom.
  */
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 
 import { Actor, log } from 'apify';
 import type { Request, Response } from 'express';
 import express from 'express';
 
-import { accessCookie, accessRedirectPage, decideAccess, splitAccessParam } from './access.js';
+import { accessCookie, type AccessDecision, accessRedirectPage, decideAccess, splitAccessParam } from './access.js';
 import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies, isBridgedPath } from './bridge-proxy.js';
 import { initializeBridges } from './bridges.js';
 import { parseEnvVars } from './env-vars.js';
@@ -209,24 +209,28 @@ const denyAccess = (res: Response): void => {
     res.status(401).json({ error: 'Sandbox secret required' });
 };
 
+const accessFor = (req: IncomingMessage, path: string, secret: string): AccessDecision =>
+    decideAccess(
+        { method: req.method, url: req.url || '/', headers: req.headers, isBridged: isBridgedPath(path) },
+        secret,
+        serverOrigin,
+    );
+
 // With a sandbox secret configured, only its holder gets past this point.
 app.use((req, res, next) => {
     if (!sandboxSecret) {
         next();
         return;
     }
-    const access = decideAccess(
-        { method: req.method, url: req.originalUrl, headers: req.headers, isBridged: isBridgedPath(req.path) },
-        sandboxSecret,
-        serverOrigin,
-    );
+    const access = accessFor(req, req.path, sandboxSecret);
     if (access === 'full') {
         next();
         return;
     }
+    // Without the secret, a bridged path reaches the bridge and nothing else:
+    // a bridge path can be a prefix of a built-in route.
     if (access === 'bridgeOnly') {
-        res.locals.isBridgeOnly = true;
-        next();
+        bridgeRequestHandler(req, res, () => denyAccess(res));
         return;
     }
     if (access === 'setCookie') {
@@ -251,16 +255,6 @@ app.use((req, _res, next) => {
         touchActivity();
     }
     next();
-});
-
-// A request without the secret on a bridged path goes to the bridge and
-// nowhere else: a bridge path can be a prefix of a built-in route below.
-app.use((req, res, next) => {
-    if (!res.locals.isBridgeOnly) {
-        next();
-        return;
-    }
-    bridgeRequestHandler(req, res, () => denyAccess(res));
 });
 
 // RESTful filesystem API. MUST be mounted before express.json() so PUT/POST
@@ -345,26 +339,11 @@ app.use(bridgeRequestHandler);
 // Express and would take down the whole process, so guard it.
 server.on('upgrade', (req, socket, head) => {
     try {
-        const access = sandboxSecret
-            ? decideAccess(
-                  {
-                      method: req.method,
-                      url: req.url || '/',
-                      headers: req.headers,
-                      isBridged: isBridgedPath((req.url || '/').split('?')[0]),
-                  },
-                  sandboxSecret,
-                  serverOrigin,
-              )
-            : 'full';
-        // `setCookie`: an upgrade cannot be answered with the cookie page, and proxying it would
-        // log the secret in its URL.
-        if (access === 'denied' || access === 'setCookie') {
-            socket.destroy();
-            return;
-        }
-        if (access !== 'bridgeOnly' && handleShellUpgrade(req, socket, head)) return;
-        if (handleBridgeUpgrade(req, socket, head)) return;
+        const access = sandboxSecret ? accessFor(req, (req.url || '/').split('?')[0], sandboxSecret) : 'full';
+        // `setCookie` is refused like `denied`: an upgrade cannot be answered with the cookie
+        // page, and proxying it would log the secret in its URL.
+        if (access === 'full' && handleShellUpgrade(req, socket, head)) return;
+        if ((access === 'full' || access === 'bridgeOnly') && handleBridgeUpgrade(req, socket, head)) return;
     } catch (err) {
         log.error('WebSocket upgrade handler failed', { url: req.url, error: (err as Error).message });
     }
