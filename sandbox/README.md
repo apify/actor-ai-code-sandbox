@@ -118,6 +118,8 @@ curl -X POST https://UNIQUE-ID.runs.apify.net/bridges \
 
 Bridges can also be set via the `bridges` input or by writing `/sandbox/.bridges.json` (changes are picked up live). Longest-path matching and `Location`-header rewriting are automatic, and bridges persist across restarts.
 
+A page served on a bridged path runs on the sandbox's own origin. In a browser that holds the sandbox secret cookie, its scripts can call the sandbox API, so bridge only content you trust.
+
 ## Health & status — `/health`
 
 `GET /health` reports the service state:

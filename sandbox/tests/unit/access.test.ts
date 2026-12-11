@@ -126,4 +126,9 @@ describe('decideAccess', () => {
         assert.equal(decide({ url: '/browse?sandboxSecret=s3cret', headers: { cookie } }), 'setCookie');
         assert.equal(decide({ method: 'POST', url: '/exec?sandboxSecret=s3cret' }), 'denied');
     });
+
+    it('refuses any other request with the secret in its URL, so the URL goes no further', () => {
+        assert.equal(decide({ method: 'POST', url: '/app?sandboxSecret=s3cret', isBridged: true }), 'denied');
+        assert.equal(decide({ method: 'POST', url: '/exec?sandboxSecret=s3cret', headers: bearer }), 'denied');
+    });
 });

@@ -357,7 +357,9 @@ server.on('upgrade', (req, socket, head) => {
                   serverOrigin,
               )
             : 'full';
-        if (access === 'denied') {
+        // `setCookie`: an upgrade cannot be answered with the cookie page, and proxying it would
+        // log the secret in its URL.
+        if (access === 'denied' || access === 'setCookie') {
             socket.destroy();
             return;
         }

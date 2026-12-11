@@ -94,8 +94,10 @@ export const decideAccess = (
     ownOrigin: string,
 ): AccessDecision => {
     // Checked before the cookie, so a link with the secret never keeps it in the address bar.
+    // Only a GET is answered with the cookie; any other request would go on to a log line or a
+    // bridge with the secret still in its URL.
     const isSecretInUrl = isSameSecret(splitAccessParam(request.url).secret, sandboxSecret);
-    if (request.method === 'GET' && isSecretInUrl) return 'setCookie';
+    if (isSecretInUrl) return request.method === 'GET' ? 'setCookie' : 'denied';
     if (isSameSecret(presentedSecret(request.headers, ownOrigin), sandboxSecret)) return 'full';
     return request.isBridged ? 'bridgeOnly' : 'denied';
 };
