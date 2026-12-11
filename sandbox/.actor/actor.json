@@ -69,7 +69,7 @@
             "sandboxSecret": {
                 "title": "Sandbox secret",
                 "type": "string",
-                "description": "If set, every request to the sandbox must carry this secret: API and MCP clients send `Authorization: Bearer <secret>`, and a browser opens any page once with `?sandboxSecret=<secret>`. Bridged paths stay public. If empty, anyone who has the sandbox URL can use the sandbox.",
+                "description": "If set, every request to the sandbox, bridged paths included, must send `Authorization: Bearer <secret>`, so the sandbox cannot be opened in a browser. If empty, anyone who has the sandbox URL can use the sandbox.",
                 "editor": "textfield",
                 "isSecret": true
             },

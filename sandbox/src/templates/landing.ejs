@@ -31,7 +31,7 @@
                     <% } %>
                 </div>
             </div>
-            <p class="lead">An <a href="https://apify.com/apify/ai-code-sandbox" target="_blank" rel="noopener noreferrer">Actor</a> for secure execution of arbitrary code. Connect using MCP, REST API, or interactive shell.<% if (idleTimeoutSecs > 0) { %> The Actor shuts down automatically after <%= idleTimeoutLabel %> of inactivity.<% } %><% if (isSecretRequired) { %> Every request outside bridged paths needs the sandbox secret: send <code>Authorization: Bearer &lt;secret&gt;</code>.<% } %></p>
+            <p class="lead">An <a href="https://apify.com/apify/ai-code-sandbox" target="_blank" rel="noopener noreferrer">Actor</a> for secure execution of arbitrary code. Connect using MCP, REST API, or interactive shell.<% if (idleTimeoutSecs > 0) { %> The Actor shuts down automatically after <%= idleTimeoutLabel %> of inactivity.<% } %><% if (isSecretRequired) { %> Every request needs the sandbox secret: send <code>Authorization: Bearer &lt;secret&gt;</code>.<% } %></p>
         </header>
 
         <section class="card">

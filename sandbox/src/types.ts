@@ -59,9 +59,8 @@ export interface ActorInput {
     passPlatformEnvVars?: boolean;
 
     /**
-     * When set, every request except those on bridged paths must carry this
-     * secret: `Authorization: Bearer <secret>`, or the cookie a browser gets by
-     * opening a page with `?sandboxSecret=<secret>`.
+     * When set, every request must carry this secret as
+     * `Authorization: Bearer <secret>`.
      */
     sandboxSecret?: string;
 
