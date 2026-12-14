@@ -3,7 +3,7 @@
  * Every request must send it as `Authorization: Bearer <secret>`.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
-import type { IncomingHttpHeaders } from 'node:http';
+import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 
 import type { NextFunction, Request, Response } from 'express';
 
@@ -19,6 +19,16 @@ export const hasSandboxSecret = (headers: IncomingHttpHeaders, sandboxSecret: st
 export const isRequestAllowed = (headers: IncomingHttpHeaders, sandboxSecret: string | undefined): boolean =>
     !sandboxSecret || hasSandboxSecret(headers, sandboxSecret);
 
+/**
+ * Removes the secret from an allowed request, so nothing behind the check receives it.
+ * The MCP transport reads rawHeaders, the bridges and the shell read headers.
+ */
+export const dropSandboxSecret = (req: IncomingMessage, sandboxSecret: string | undefined): void => {
+    if (!sandboxSecret) return;
+    delete req.headers.authorization;
+    req.rawHeaders = req.rawHeaders.filter((_, i, raw) => raw[i - (i % 2)].toLowerCase() !== 'authorization');
+};
+
 /** Answers 401 to a request without the secret. Register it before every route. */
 export const requireSandboxSecret =
     (sandboxSecret: string | undefined) =>
@@ -27,5 +37,6 @@ export const requireSandboxSecret =
             res.status(401).json({ error: 'Sandbox secret required' });
             return;
         }
+        dropSandboxSecret(req, sandboxSecret);
         next();
     };

@@ -14,7 +14,7 @@ import { Actor, log } from 'apify';
 import type { Request, Response } from 'express';
 import express from 'express';
 
-import { isRequestAllowed, requireSandboxSecret } from './access.js';
+import { dropSandboxSecret, isRequestAllowed, requireSandboxSecret } from './access.js';
 import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies } from './bridge-proxy.js';
 import { initializeBridges } from './bridges.js';
 import { parseEnvVars } from './env-vars.js';
@@ -197,6 +197,13 @@ const app = express();
 // HTTP server wrapper is needed to handle WebSocket upgrades (shell, bridges)
 const server = createServer(app);
 
+// Pages served here, bridged apps included, never send the sandbox URL to other
+// sites. A bridged app that sets its own policy keeps it.
+app.use((_req, res, next) => {
+    res.setHeader('Referrer-Policy', 'same-origin');
+    next();
+});
+
 // With a sandbox secret configured, only its holder gets past this point.
 app.use(requireSandboxSecret(sandboxSecret));
 
@@ -298,6 +305,7 @@ app.use(bridgeRequestHandler);
 server.on('upgrade', (req, socket, head) => {
     try {
         if (isRequestAllowed(req.headers, sandboxSecret)) {
+            dropSandboxSecret(req, sandboxSecret);
             if (handleShellUpgrade(req, socket, head)) return;
             if (handleBridgeUpgrade(req, socket, head)) return;
         }
