@@ -14,7 +14,7 @@ import { Actor, log } from 'apify';
 import type { Request, Response } from 'express';
 import express from 'express';
 
-import { hasSandboxSecret } from './access.js';
+import { isRequestAllowed, requireSandboxSecret } from './access.js';
 import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies } from './bridge-proxy.js';
 import { initializeBridges } from './bridges.js';
 import { parseEnvVars } from './env-vars.js';
@@ -198,13 +198,7 @@ const app = express();
 const server = createServer(app);
 
 // With a sandbox secret configured, only its holder gets past this point.
-app.use((req, res, next) => {
-    if (sandboxSecret && !hasSandboxSecret(req.headers, sandboxSecret)) {
-        res.status(401).json({ error: 'Sandbox secret required' });
-        return;
-    }
-    next();
-});
+app.use(requireSandboxSecret(sandboxSecret));
 
 // Any non-health request — including doc fetches like /llms.txt — counts as
 // activity and pushes back the idle-shutdown timer. Excluded: /health, the
@@ -303,7 +297,7 @@ app.use(bridgeRequestHandler);
 // Express and would take down the whole process, so guard it.
 server.on('upgrade', (req, socket, head) => {
     try {
-        if (!sandboxSecret || hasSandboxSecret(req.headers, sandboxSecret)) {
+        if (isRequestAllowed(req.headers, sandboxSecret)) {
             if (handleShellUpgrade(req, socket, head)) return;
             if (handleBridgeUpgrade(req, socket, head)) return;
         }
