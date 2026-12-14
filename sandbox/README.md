@@ -46,7 +46,7 @@ https://UNIQUE-ID.runs.apify.net/llms.txt
 
 ## 📡 Connect with MCP — `/mcp`
 
-Streamable-HTTP MCP endpoint, no authentication required:
+Streamable-HTTP MCP endpoint. It needs no authentication unless the `sandboxSecret` input is set; then send `Authorization: Bearer <secret>`:
 
 ```
 https://UNIQUE-ID.runs.apify.net/mcp
@@ -140,6 +140,7 @@ All inputs are optional. Set them in the Actor input form or via the API.
 | **Setup script** (`initBashScript`)                                   | Bash script run on startup after dependencies install. Output streams to the log (tagged `[init]`) with a progress heartbeat; 5-minute timeout.                                |
 | **Environment variables** (`envVars`)                                 | Secret variables exposed **only to the setup script**, then removed before the shell, MCP server, and code execution start. dotenv or JSON; encrypted at rest.                 |
 | **Pass Apify platform environment variables** (`passPlatformEnvVars`) | Pass other `APIFY_*` / `ACTOR_*` variables (storage IDs, run ID, ...) to the setup script, shell, and code execution. Off by default; `APIFY_TOKEN` is always passed.          |
+| **Sandbox secret** (`sandboxSecret`)                                  | If set, every request, bridged paths included, needs `Authorization: Bearer <secret>`.                                                                                         |
 | **Idle timeout** (`idleTimeoutSecs`)                                  | Seconds of inactivity before automatic shutdown (default `900`; `0` disables). Activity: HTTP requests, terminal input, bridge traffic (not WebSocket pings).                  |
 | **Bridges** (`bridges`)                                               | Bridges to create at startup (see above).                                                                                                                                      |
 

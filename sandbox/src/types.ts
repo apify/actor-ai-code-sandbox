@@ -59,6 +59,12 @@ export interface ActorInput {
     passPlatformEnvVars?: boolean;
 
     /**
+     * When set, every request must carry this secret as
+     * `Authorization: Bearer <secret>`.
+     */
+    sandboxSecret?: string;
+
+    /**
      * Graceful shutdown timeout in seconds if no activity is detected.
      * Activity includes HTTP requests and shell interaction.
      * @default 900 (15 minutes)

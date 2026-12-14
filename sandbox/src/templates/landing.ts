@@ -10,6 +10,7 @@ interface LandingPageOptions {
     serverUrl: string;
     isLocalMode: boolean;
     idleTimeoutSecs: number;
+    isSecretRequired: boolean;
 }
 
 /** Human-readable duration for the idle-timeout sentence, e.g. "15 minutes". */
@@ -57,7 +58,12 @@ const nhm = new NodeHtmlMarkdown(
     },
 );
 
-export function getLandingPageHTML({ serverUrl, isLocalMode, idleTimeoutSecs }: LandingPageOptions): string {
+export function getLandingPageHTML({
+    serverUrl,
+    isLocalMode,
+    idleTimeoutSecs,
+    isSecretRequired,
+}: LandingPageOptions): string {
     const modeLabel = isLocalMode ? 'Local mode (deps skipped)' : 'Production mode';
 
     return ejs.render(landingTemplate, {
@@ -65,6 +71,7 @@ export function getLandingPageHTML({ serverUrl, isLocalMode, idleTimeoutSecs }: 
         modeLabel,
         isLocalMode,
         idleTimeoutSecs,
+        isSecretRequired,
         idleTimeoutLabel: humanizeDuration(idleTimeoutSecs),
         styles: landingStyles,
     });
@@ -73,11 +80,9 @@ export function getLandingPageHTML({ serverUrl, isLocalMode, idleTimeoutSecs }: 
 export function getLLMsMarkdown({
     serverUrl,
     idleTimeoutSecs,
-}: {
-    serverUrl: string;
-    idleTimeoutSecs: number;
-}): string {
-    const html = getLandingPageHTML({ serverUrl, isLocalMode: false, idleTimeoutSecs });
+    isSecretRequired,
+}: Omit<LandingPageOptions, 'isLocalMode'>): string {
+    const html = getLandingPageHTML({ serverUrl, isLocalMode: false, idleTimeoutSecs, isSecretRequired });
     const root = parseHtml(html);
     root.querySelectorAll(STRIP_SELECTOR).forEach((el) => el.remove());
     return `${nhm.translate(root.toString()).trim()}\n`;
