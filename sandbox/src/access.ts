@@ -29,7 +29,7 @@ export const dropSandboxSecret = (req: IncomingMessage, sandboxSecret: string | 
     req.rawHeaders = req.rawHeaders.filter((_, i, raw) => raw[i - (i % 2)].toLowerCase() !== 'authorization');
 };
 
-/** Answers 401 to a request without the secret. Register it before every route. */
+/** Answers 401 to a request without the secret and removes the secret from the rest. Register it before every route. */
 export const requireSandboxSecret =
     (sandboxSecret: string | undefined) =>
     (req: Request, res: Response, next: NextFunction): void => {
