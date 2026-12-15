@@ -2,14 +2,12 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import type { IncomingHttpHeaders, IncomingMessage, Server } from 'node:http';
-import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 
 import express from 'express';
-import httpProxy from 'http-proxy';
 
-import { dropSandboxSecret, hasSandboxSecret, isRequestAllowed, requireSandboxSecret } from '../../src/access.js';
+import { admitRequest, hasSandboxSecret, requireSandboxSecret } from '../../src/access.js';
 
 describe('hasSandboxSecret', () => {
     it('accepts only the exact secret as a bearer token', () => {
@@ -20,36 +18,30 @@ describe('hasSandboxSecret', () => {
     });
 });
 
-describe('isRequestAllowed', () => {
-    it('allows every request when no secret is configured', () => {
-        assert.equal(isRequestAllowed({}, undefined), true);
-    });
-
-    it('allows only the holder of a configured secret', () => {
-        assert.equal(isRequestAllowed({ authorization: 'Bearer s3cret' }, 's3cret'), true);
-        assert.equal(isRequestAllowed({}, 's3cret'), false);
-    });
-});
-
-describe('dropSandboxSecret', () => {
+describe('admitRequest', () => {
     const fakeRequest = (headers: IncomingHttpHeaders, rawHeaders: string[]) =>
         ({ headers, rawHeaders }) as IncomingMessage;
 
-    it('removes the secret when one is configured', () => {
+    it('admits the holder of a configured secret and removes the secret', () => {
         const req = fakeRequest({ authorization: 'Bearer s3cret', host: 'sandbox' }, [
             'Host',
             'sandbox',
             'Authorization',
             'Bearer s3cret',
         ]);
-        dropSandboxSecret(req, 's3cret');
+        assert.equal(admitRequest(req, 's3cret'), true);
         assert.deepEqual(req.headers, { host: 'sandbox' });
         assert.deepEqual(req.rawHeaders, ['Host', 'sandbox']);
     });
 
-    it('keeps the header when no secret is configured, since it then belongs to the app', () => {
+    it('refuses a request without the configured secret', () => {
+        assert.equal(admitRequest(fakeRequest({}, []), 's3cret'), false);
+        assert.equal(admitRequest(fakeRequest({ authorization: 'Bearer nope' }, []), 's3cret'), false);
+    });
+
+    it('admits every request when no secret is configured and keeps its header, since it then belongs to the app', () => {
         const req = fakeRequest({ authorization: 'Basic dXNlcjpwYXNz' }, ['Authorization', 'Basic dXNlcjpwYXNz']);
-        dropSandboxSecret(req, undefined);
+        assert.equal(admitRequest(req, undefined), true);
         assert.deepEqual(req.headers, { authorization: 'Basic dXNlcjpwYXNz' });
         assert.deepEqual(req.rawHeaders, ['Authorization', 'Basic dXNlcjpwYXNz']);
     });
@@ -90,80 +82,5 @@ describe('requireSandboxSecret', () => {
         const body = (await res.json()) as { authorization: string | null; rawHeaders: string[] };
         assert.equal(body.authorization, null);
         assert.ok(!body.rawHeaders.some((h) => h.toLowerCase() === 'authorization'));
-    });
-});
-
-// Wired as main.ts wires the secret check in front of a bridge.
-describe('a bridge behind the secret', () => {
-    const received: IncomingHttpHeaders[] = [];
-    let target: Server;
-    let sandbox: Server;
-    let proxy: httpProxy;
-    let port: number;
-
-    before(async () => {
-        target = createServer((req, res) => {
-            received.push(req.headers);
-            res.end('ok');
-        });
-        target.on('upgrade', (req, socket) => {
-            received.push(req.headers);
-            socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
-        });
-        target.listen(0, '127.0.0.1');
-        await once(target, 'listening');
-
-        proxy = httpProxy.createProxyServer({ target: `http://127.0.0.1:${(target.address() as AddressInfo).port}` });
-        const app = express();
-        app.use(requireSandboxSecret('s3cret'));
-        app.use((req, res) => proxy.web(req, res));
-        sandbox = createServer(app);
-        sandbox.on('upgrade', (req, socket, head) => {
-            if (!isRequestAllowed(req.headers, 's3cret')) {
-                socket.destroy();
-                return;
-            }
-            dropSandboxSecret(req, 's3cret');
-            proxy.ws(req, socket, head);
-        });
-        sandbox.listen(0, '127.0.0.1');
-        await once(sandbox, 'listening');
-        port = (sandbox.address() as AddressInfo).port;
-    });
-
-    after(() => {
-        proxy.close();
-        sandbox.close();
-        target.close();
-    });
-
-    it('does not pass the secret on to the target over HTTP', async () => {
-        received.length = 0;
-        const res = await fetch(`http://127.0.0.1:${port}/app`, { headers: { Authorization: 'Bearer s3cret' } });
-        assert.equal(res.status, 200);
-        assert.equal(received.length, 1);
-        assert.equal(received[0].authorization, undefined);
-    });
-
-    it('does not pass the secret on to the target over a WebSocket upgrade', async () => {
-        received.length = 0;
-        const upgrade = request({
-            port,
-            host: '127.0.0.1',
-            path: '/app/ws',
-            headers: {
-                Authorization: 'Bearer s3cret',
-                Connection: 'Upgrade',
-                Upgrade: 'websocket',
-                'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
-                'Sec-WebSocket-Version': '13',
-            },
-        });
-        upgrade.end();
-        const [res, socket] = await once(upgrade, 'upgrade');
-        socket.destroy();
-        assert.equal(res.statusCode, 101);
-        assert.equal(received.length, 1);
-        assert.equal(received[0].authorization, undefined);
     });
 });

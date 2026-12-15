@@ -14,7 +14,7 @@ import { Actor, log } from 'apify';
 import type { Request, Response } from 'express';
 import express from 'express';
 
-import { dropSandboxSecret, isRequestAllowed, requireSandboxSecret } from './access.js';
+import { admitRequest, requireSandboxSecret } from './access.js';
 import { bridgeRequestHandler, handleBridgeUpgrade, initializeBridgeProxies } from './bridge-proxy.js';
 import { initializeBridges } from './bridges.js';
 import { parseEnvVars } from './env-vars.js';
@@ -304,8 +304,7 @@ app.use(bridgeRequestHandler);
 // Express and would take down the whole process, so guard it.
 server.on('upgrade', (req, socket, head) => {
     try {
-        if (isRequestAllowed(req.headers, sandboxSecret)) {
-            dropSandboxSecret(req, sandboxSecret);
+        if (admitRequest(req, sandboxSecret)) {
             if (handleShellUpgrade(req, socket, head)) return;
             if (handleBridgeUpgrade(req, socket, head)) return;
         }
