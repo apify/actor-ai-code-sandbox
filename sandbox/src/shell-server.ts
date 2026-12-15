@@ -29,6 +29,7 @@ import httpProxy from 'http-proxy';
 import { SANDBOX_DIR } from './consts.js';
 import { getSandboxBaseEnvironment } from './environment.js';
 import { touchActivity } from './idle.js';
+import { sandboxUserSpawnOptions } from './sandbox-user.js';
 import { translateLaunchParam } from './shell-launch.js';
 import { buildWelcomeScript, injectTerminalReconnectScript, SANDBOX_BASHRC } from './templates/shell.js';
 import {
@@ -77,6 +78,7 @@ const spawnTtyd = (): void => {
         stdio: ['ignore', 'pipe', 'pipe'],
         cwd: SANDBOX_DIR,
         env: getSandboxBaseEnvironment(),
+        ...sandboxUserSpawnOptions(),
     });
 
     // Keep only the tail of ttyd's output — its startup/error messages are short.

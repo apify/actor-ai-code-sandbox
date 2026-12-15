@@ -13,6 +13,8 @@ import type { Readable } from 'node:stream';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import { giveToSandboxUser, mkdirForSandboxUser } from './sandbox-user.js';
+
 /** Thrown when a streamed body exceeds the configured byte limit. */
 export class BodyTooLargeError extends Error {
     constructor(readonly limit: number) {
@@ -54,7 +56,7 @@ export const writeStreamToFile = async (
     source.once('error', ignoreEarlyError);
 
     const dir = path.dirname(target);
-    await fs.mkdir(dir, { recursive: true });
+    await mkdirForSandboxUser(dir);
     source.off('error', ignoreEarlyError);
 
     const tempPath = path.join(dir, `.${path.basename(target)}.${crypto.randomUUID()}.upload`);
@@ -79,5 +81,6 @@ export const writeStreamToFile = async (
         throw error;
     }
 
+    await giveToSandboxUser(target);
     return (await fs.stat(target)).size;
 };

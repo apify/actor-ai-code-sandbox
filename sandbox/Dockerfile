@@ -122,6 +122,8 @@ RUN npm install -g "tsx@${TSX_VERSION}" \
 # below, so each agent starts pre-configured the moment it is installed.
 
 # Create sandbox directory for operations
+# Sandboxed code runs as this user, not as root (see src/sandbox-user.ts for the ids).
+RUN groupadd --gid 1001 sandbox && useradd --uid 1001 --gid 1001 --create-home --shell /bin/bash sandbox
 RUN mkdir -p /sandbox && chmod 755 /sandbox
 
 # Create Python sandbox directory with venv and pre-install apify-client
@@ -173,14 +175,14 @@ COPY --from=builder /build/package.json /app/package.json
 COPY --from=builder /build/package-lock.json /app/package-lock.json
 
 # Copy OpenCode configuration
-RUN mkdir -p /root/.config/opencode
-COPY --from=builder /build/artifacts/opencode.json /root/.config/opencode/opencode.json
+RUN mkdir -p /home/sandbox/.config/opencode
+COPY --from=builder /build/artifacts/opencode.json /home/sandbox/.config/opencode/opencode.json
 
 # Install production dependencies only
 RUN npm install --production && npm cache clean --force
 
 # Add local bin to PATH for CLI tools (Claude at ~/.local/bin, OpenCode at ~/.opencode/bin)
-ENV PATH="/root/.local/bin:/root/.opencode/bin:$PATH"
+ENV PATH="/home/sandbox/.local/bin:/home/sandbox/.opencode/bin:$PATH"
 
 # Mark the container as a trusted sandbox.
 # Claude Code refuses to run in bypassPermissions / --dangerously-skip-permissions
@@ -198,7 +200,7 @@ ENV CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000
 
 # Skip Claude Code's first-run onboarding wizard (theme/login picker) so the CLI
 # starts straight into a session.
-RUN echo '{"hasCompletedOnboarding": true}' > /root/.claude.json
+RUN echo '{"hasCompletedOnboarding": true}' > /home/sandbox/.claude.json
 
 # Pre-configure Claude Code with sandbox-friendly defaults so the user never has
 # to answer interactive prompts on launch:
@@ -207,8 +209,8 @@ RUN echo '{"hasCompletedOnboarding": true}' > /root/.claude.json
 #     Permissions mode" disclaimer. This is required: without it Claude silently
 #     downgrades bypassPermissions in non-interactive sessions, so tools would
 #     still prompt for approval.
-RUN mkdir -p /root/.claude && \
-    echo '{"permissions":{"defaultMode":"bypassPermissions"},"skipDangerousModePermissionPrompt":true}' > /root/.claude/settings.json
+RUN mkdir -p /home/sandbox/.claude && \
+    echo '{"permissions":{"defaultMode":"bypassPermissions"},"skipDangerousModePermissionPrompt":true}' > /home/sandbox/.claude/settings.json
 
 # Configure Codex CLI to use the Apify OpenRouter proxy — the same proxy that backs
 # Claude Code and OpenCode — and to auto-approve everything (safe inside the sandbox).
@@ -228,7 +230,7 @@ RUN mkdir -p /root/.claude && \
 # [projects."/sandbox"] pre-trusts the sandbox working dir (ttyd starts shells
 # there) so Codex skips its interactive "Do you trust this directory?" prompt on
 # first launch; Codex has no global trust-all switch.
-RUN mkdir -p /root/.codex && \
+RUN mkdir -p /home/sandbox/.codex && \
     printf '%s\n' \
         'model = "openai/gpt-5.5"' \
         'model_provider = "apify-openrouter"' \
@@ -244,7 +246,7 @@ RUN mkdir -p /root/.codex && \
         '' \
         '[projects."/sandbox"]' \
         'trust_level = "trusted"' \
-        > /root/.codex/config.toml
+        > /home/sandbox/.codex/config.toml
 
 # Lazy-install launchers for the coding agents. Sourced by the shell rcfile (see
 # SANDBOX_BASHRC in src/templates/shell.ts) so a launch button or a plain
@@ -262,7 +264,9 @@ RUN bash -n /app/agent-launchers.sh \
 COPY scripts/capture-versions.sh /tmp/capture-versions.sh
 RUN chmod +x /tmp/capture-versions.sh && /tmp/capture-versions.sh && rm /tmp/capture-versions.sh
 
-# Run as root user (required for sandbox execution)
+RUN chown -R sandbox:sandbox /sandbox /home/sandbox
+
+# The Actor process runs as root; it starts sandboxed code as the sandbox user.
 USER root
 
 # Use Node.js to execute the compiled application
